@@ -6,7 +6,7 @@ forces every call site (tests included) to pass another argument — and gives y
 back the safety you lose: a **fail-fast check** that every required dependency is
 wired, naming any that aren't.
 
-Library is zero-dependency. Go 1.24+.
+Library is zero-dependency. Go 1.26+.
 
 ```go
 import "github.com/zkrebbekx/depx"

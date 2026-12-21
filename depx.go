@@ -11,7 +11,7 @@
 //	type FactoryDeps struct {
 //		DB          *sqlx.DB
 //		ProfileAuth auth.CurrentProfileFunc
-//		Enricher    Enricher `depx:"optional"` // nil is allowed
+//		Enricher    `depx:"optional"` // nil is allowed
 //	}
 //
 //	func NewFactory(d FactoryDeps) (Factory, error) {
@@ -32,6 +32,7 @@
 package depx
 
 import (
+	"errors"
 	"fmt"
 	"reflect"
 	"strings"
@@ -52,10 +53,15 @@ func (e *MissingError) Error() string {
 		e.Type, strings.Join(e.Fields, ", "))
 }
 
+// ErrNotStruct wraps the error Validate returns when its argument is not a
+// struct or a non-nil pointer to one.
+var ErrNotStruct = errors.New("depx: Validate requires a struct or a non-nil pointer to one")
+
 // Validate reports whether every required dependency in d is set. d must be a
 // struct or a non-nil pointer to one. A required field is an exported,
 // nil-able field not tagged `depx:"optional"` or `depx:"-"`; if any such
-// field is nil, Validate returns a [*MissingError] naming them all.
+// field is nil, Validate returns a [*MissingError] naming them all. An
+// argument that is not a struct returns an error that wraps [ErrNotStruct].
 //
 // Validate performs only reads and holds no state, so it is safe to call
 // concurrently.
@@ -66,16 +72,16 @@ func (e *MissingError) Error() string {
 func Validate[T any](d T) error {
 	v := reflect.ValueOf(d)
 	if !v.IsValid() {
-		return fmt.Errorf("depx: Validate called on a nil value")
+		return fmt.Errorf("%w: got a nil value", ErrNotStruct)
 	}
 	if v.Kind() == reflect.Pointer {
 		if v.IsNil() {
-			return fmt.Errorf("depx: Validate called on a nil %T", d)
+			return fmt.Errorf("%w: got a nil %T", ErrNotStruct, d)
 		}
 		v = v.Elem()
 	}
 	if v.Kind() != reflect.Struct {
-		return fmt.Errorf("depx: Validate requires a struct, got %s", v.Kind())
+		return fmt.Errorf("%w: got %s", ErrNotStruct, v.Kind())
 	}
 
 	t := v.Type()
@@ -110,7 +116,7 @@ func MustValidate[T any](d T) {
 // skipField reports whether a `depx` struct-tag value marks a field as not
 // required (optional, or excluded).
 func skipField(tag string) bool {
-	for _, opt := range strings.Split(tag, ",") {
+	for opt := range strings.SplitSeq(tag, ",") {
 		switch strings.TrimSpace(opt) {
 		case "optional", "-":
 			return true
