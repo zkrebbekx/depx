@@ -14,14 +14,21 @@ type Factory interface {
 	Build() string
 }
 
-// These stand in for the real collaborator types (db, auth funcs, services).
+// The types below stand in for the real collaborators (db, auth funcs,
+// services).
 type (
-	DB                 interface{ Query() string }
+	// DB runs queries.
+	DB interface{ Query() string }
+	// CurrentProfileFunc returns the signed-in profile.
 	CurrentProfileFunc func() string
+	// AccountUserService looks up users.
 	AccountUserService interface{ User() string }
-	FlagChecker        interface{ Enabled() bool }
-	Registry           interface{ Lookup(string) string }
-	Enricher           interface{ Enrich(string) string }
+	// FlagChecker reads feature flags.
+	FlagChecker interface{ Enabled() bool }
+	// Registry looks up templates by key.
+	Registry interface{ Lookup(key string) string }
+	// Enricher adds detail to a message.
+	Enricher interface{ Enrich(msg string) string }
 )
 
 // factory is the implementation struct. Its fields are the injected
@@ -37,6 +44,11 @@ type factory struct {
 	createdAt time.Time `depx:"-"` // internal state, not injected
 }
 
+// Created reports when the factory was made. The field is internal state,
+// so the depx:"-" tag keeps it out of FactoryDeps.
+func (f *factory) Created() time.Time { return f.createdAt }
+
+// Build renders the factory's output.
 func (f *factory) Build() string {
 	out := f.db.Query() + ":" + f.profileAuth()
 	if f.enricher != nil {

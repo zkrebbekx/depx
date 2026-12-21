@@ -4,12 +4,12 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/zkrebbekx/depx"
-
 	. "github.com/smartystreets/goconvey/convey"
+
+	"github.com/zkrebbekx/depx"
 )
 
-type Logger interface{ Log(string) }
+type Logger interface{ Log(msg string) }
 
 type Deps struct {
 	DB       *int           // pointer dep
@@ -147,7 +147,7 @@ func TestValidateRejectsNonStruct(t *testing.T) {
 			err := depx.Validate(42)
 
 			Convey("Then it reports the misuse", func() {
-				So(err, ShouldNotBeNil)
+				So(errors.Is(err, depx.ErrNotStruct), ShouldBeTrue)
 				So(err.Error(), ShouldContainSubstring, "requires a struct")
 			})
 		})

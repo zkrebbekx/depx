@@ -4,9 +4,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/zkrebbekx/depx"
-
 	. "github.com/smartystreets/goconvey/convey"
+	"github.com/zkrebbekx/depx"
 )
 
 type stubDB struct{}

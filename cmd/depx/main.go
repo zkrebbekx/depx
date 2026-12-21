@@ -1,37 +1,48 @@
 package main
 
 import (
+	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
 )
 
+var (
+	errNoType = errors.New("-type is required (e.g. -type factory)")
+	errNoFile = errors.New("-file is required when not run under go:generate")
+)
+
 func main() {
-	if err := run(); err != nil {
+	if err := run(os.Args[1:], os.Getenv("GOFILE"), os.Stderr); err != nil {
 		fmt.Fprintln(os.Stderr, "depx:", err)
 		os.Exit(1)
 	}
 }
 
-func run() error {
-	var (
-		typeName = flag.String("type", "", "implementation struct type to generate a Deps constructor for (required)")
-		retType  = flag.String("return", "", "constructor return type (default \"*<type>\")")
-		file     = flag.String("file", os.Getenv("GOFILE"), "source file containing the struct; defaults to $GOFILE under go:generate")
-		outDir   = flag.String("dir", "", "output directory; defaults to the source file's directory")
-	)
-	flag.Parse()
+// run parses args and writes the Deps file. gofile is the value of $GOFILE,
+// which go:generate sets.
+func run(args []string, gofile string, stderr io.Writer) error {
+	fs := flag.NewFlagSet("depx", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	typeName := fs.String("type", "", "implementation struct type to generate a Deps constructor for (required)")
+	retType := fs.String("return", "", "constructor return type (default \"*<type>\")")
+	file := fs.String("file", gofile, "source file containing the struct; defaults to $GOFILE under go:generate")
+	outDir := fs.String("dir", "", "output directory; defaults to the source file's directory")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
 
 	if *typeName == "" {
-		return fmt.Errorf("-type is required (e.g. -type factory)")
+		return errNoType
 	}
 	if *file == "" {
-		return fmt.Errorf("-file is required when not run under go:generate")
+		return errNoFile
 	}
 
-	src, err := os.ReadFile(*file)
+	src, err := readFile(*file)
 	if err != nil {
 		return err
 	}
@@ -49,10 +60,40 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	outPath := filepath.Join(dir, strings.ToLower(*typeName)+"_deps.go")
-	if err := os.WriteFile(outPath, out, 0o644); err != nil {
+	outName := strings.ToLower(*typeName) + "_deps.go"
+	if werr := writeFile(dir, outName, out); werr != nil {
+		return werr
+	}
+	_, err = fmt.Fprintln(stderr, "depx: wrote", filepath.Join(dir, outName))
+	return err
+}
+
+// readFile reads path through an os.Root at its folder.
+func readFile(path string) ([]byte, error) {
+	root, err := os.OpenRoot(filepath.Dir(path))
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = root.Close() }()
+	return root.ReadFile(filepath.Base(path))
+}
+
+// writeFile writes data to name inside dir. The os.Root stops a name such as
+// "../x" from writing outside dir. Create applies the umask, so the file gets
+// the same mode as any other source file the user creates.
+func writeFile(dir, name string, data []byte) error {
+	root, err := os.OpenRoot(dir)
+	if err != nil {
 		return err
 	}
-	fmt.Fprintln(os.Stderr, "depx: wrote", outPath)
-	return nil
+	defer func() { _ = root.Close() }()
+	f, err := root.Create(name)
+	if err != nil {
+		return err
+	}
+	if _, err := f.Write(data); err != nil {
+		_ = f.Close()
+		return err
+	}
+	return f.Close()
 }
